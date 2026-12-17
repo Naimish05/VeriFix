@@ -8,6 +8,11 @@
 /.claude/
 /.codex
 /.cursor/
+/AGENTS.md
+/CLAUDE.md
+/Logos/
+/boost.json
+/.mcp.json
 /.idea
 /.nova
 /.phpunit.cache
