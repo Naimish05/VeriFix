@@ -1,6 +1,6 @@
 <div align="center">
 
-  <img src="public/images/logo-light.png" alt="VeriFix Logo" width="140" style="border-radius: 16px; margin-bottom: 16px;" />
+  <img src="public/images/logo-dark.png" alt="VeriFix Logo" width="140" style="border-radius: 16px; margin-bottom: 16px;" />
 
   # 🛠️ VeriFix
 
