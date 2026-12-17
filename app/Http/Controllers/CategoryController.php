@@ -20,7 +20,7 @@ class CategoryController extends Controller
         $query = Category::orderBy('name');
 
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%');
+            $query->where('name', 'like', '%'.$request->search.'%');
         }
 
         $categories = $query->get()->map(function ($category) use ($ticketCounts) {

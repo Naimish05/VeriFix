@@ -589,5 +589,3 @@ class TicketSystemTest extends TestCase
         $this->assertSame('Open', $ticket->fresh()->Status);
     }
 }
-
-?>

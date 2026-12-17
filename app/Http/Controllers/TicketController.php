@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
-class TicketController extends Controller{
-
-    public function index(Request $request){
+class TicketController extends Controller
+{
+    public function index(Request $request)
+    {
 
         $user = Auth::user();
         $query = Ticket::with(['user', 'assignee', 'comments.user'])->latest('id');
@@ -26,7 +27,7 @@ class TicketController extends Controller{
         }
 
         if ($request->filled('search')) {
-            $query->where('Title', 'like', '%' . $request->search . '%');
+            $query->where('Title', 'like', '%'.$request->search.'%');
         }
 
         if ($request->filled('Status')) {
@@ -57,15 +58,16 @@ class TicketController extends Controller{
         return view('tickets.index', compact('tickets', 'stats', 'categories', 'developers'));
     }
 
-
-    public function create(){
+    public function create()
+    {
 
         $categories = Category::orderBy('name')->pluck('name');
 
         return view('tickets.create', compact('categories'));
     }
-    
-    public function store(Request $request){
+
+    public function store(Request $request)
+    {
 
         $request->validate([
             'Title' => 'required|string|max:255',
@@ -111,7 +113,7 @@ class TicketController extends Controller{
 
         return redirect()->route('tickets.index')->with('success', 'Ticket Created Successfully!');
     }
-    
+
     public function show(Ticket $ticket)
     {
         Gate::authorize('view', $ticket);
@@ -162,7 +164,7 @@ class TicketController extends Controller{
         if (strcasecmp(trim((string) $ticket->Status), 'Resolved') !== 0) {
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json([
-                    'message' => 'Only resolved tickets can be reopened. (Current status: ' . ($ticket->Status ?? 'Unknown') . ')',
+                    'message' => 'Only resolved tickets can be reopened. (Current status: '.($ticket->Status ?? 'Unknown').')',
                 ], 422);
             }
 
@@ -178,7 +180,7 @@ class TicketController extends Controller{
         $reason = trim((string) $request->input('reason', ''));
         $logMessage = 'Reopened ticket from "Resolved" to "In Progress" (QA retest failed).';
         if ($reason !== '') {
-            $logMessage .= ' Reason: ' . $reason;
+            $logMessage .= ' Reason: '.$reason;
         }
 
         $comment = TicketComment::create([
@@ -207,7 +209,8 @@ class TicketController extends Controller{
         return redirect()->route('tickets.show', $ticket)->with('success', 'Ticket Reopened Successfully!');
     }
 
-    public function edit(Ticket $ticket){
+    public function edit(Ticket $ticket)
+    {
 
         Gate::authorize('update', $ticket);
 
@@ -219,7 +222,8 @@ class TicketController extends Controller{
         return view('tickets.edit', compact('ticket', 'categories', 'developers'));
     }
 
-    public function update(Request $request, Ticket $ticket){
+    public function update(Request $request, Ticket $ticket)
+    {
 
         Gate::authorize('update', $ticket);
 
@@ -309,8 +313,9 @@ class TicketController extends Controller{
 
         return redirect()->route('tickets.index')->with('success', 'Ticket Updated Successfully!');
     }
-    
-    public function destroy(Request $request, Ticket $ticket){
+
+    public function destroy(Request $request, Ticket $ticket)
+    {
 
         Gate::authorize('delete', $ticket);
 
@@ -368,5 +373,4 @@ class TicketController extends Controller{
             ]);
         }
     }
-
 }

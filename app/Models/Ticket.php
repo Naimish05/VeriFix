@@ -37,7 +37,8 @@ class Ticket extends Model
         'attachment_name',
     ];
 
-    public function user(){
+    public function user()
+    {
 
         return $this->belongsTo(User::class);
     }
@@ -54,7 +55,7 @@ class Ticket extends Model
 
     public function attachmentUrl(): ?string
     {
-        return $this->attachment_path ? asset('storage/' . $this->attachment_path) : null;
+        return $this->attachment_path ? asset('storage/'.$this->attachment_path) : null;
     }
 
     public function isImageAttachment(): bool

@@ -17,8 +17,8 @@ class UserController extends Controller
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', '%' . $search . '%')
-                    ->orWhere('email', 'like', '%' . $search . '%');
+                $q->where('name', 'like', '%'.$search.'%')
+                    ->orWhere('email', 'like', '%'.$search.'%');
             });
         }
 
@@ -61,7 +61,7 @@ class UserController extends Controller
             'role' => $request->role,
         ]);
 
-        $message = "Updated {$user->name}'s role to " . ucfirst($request->role) . '.';
+        $message = "Updated {$user->name}'s role to ".ucfirst($request->role).'.';
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([

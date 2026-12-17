@@ -1,16 +1,15 @@
-# IT Support & Bug Tracker — Project Report
+# VeriFix — IT Support & QA Bug Tracker (Project Report)
 
 ## 1. Project Overview
-The **IT Support & Bug Tracker** is a Laravel web application for logging, tracking, filtering, and managing software, hardware, and network issues/bugs. Authenticated users can create tickets, view summary statistics by status, filter tickets, and update or delete their own tickets.
+**VeriFix** is a role-aware IT Support &amp; QA Bug Tracking web application built with **Laravel 13**, **Bootstrap 5**, **Alpine.js**, and **MySQL**. It streamlines the full defect lifecycle—from structured bug reporting and screenshot attachments to developer triage, audit logging, and QA retest/reopen workflows—while enforcing strict server-side authorization via `TicketPolicy`.
 
 ---
 
 ## 2. Tech Stack
-- **Backend**: PHP `^8.3` (tested on `8.3.6`), Laravel Framework `^13.17` (`13.46.0`)
-- **Authentication**: Laravel Breeze `^2.4`
-- **Database**: MySQL (`bug-tracker`)
-- **Frontend**: Blade Templates, Tailwind CSS (`@tailwindcss/vite` `^4.0.0`, `@tailwindcss/forms` `^0.5.2`), Alpine.js `^3.4.2`, Vite `^8.0.0`
-- **Testing & Dev Tooling**: PHPUnit `^12.5.12`, Laravel Pint `^1.27`, Laravel Boost `^2.10`
+- **Backend:** PHP `^8.3` (tested on `8.3.6`), Laravel Framework `^13.17` (`13.46.0`)
+- **Database:** MySQL (`bug-tracker`)
+- **Frontend:** Blade Templates, Bootstrap 5, Alpine.js, Vite
+- **Testing:** PHPUnit (**57 passed**, **262 assertions**)
 
 ---
 
@@ -19,64 +18,57 @@ The **IT Support & Bug Tracker** is a Laravel web application for logging, track
 ### 3.1 Routes (`routes/web.php`)
 | Method / URI | Name | Middleware | Action |
 | :--- | :--- | :--- | :--- |
-| `GET /` | — | `web` | Renders `welcome` view |
-| `GET /dashboard` | `dashboard` | `auth`, `verified` | Redirects to `tickets.index` |
+| `GET /` | — | `web` | Renders `welcome` landing page |
+| `GET /dashboard` | `dashboard` | `auth`, `verified` | `DashboardController@index` |
 | `GET/PATCH/DELETE /profile` | `profile.*` | `auth` | `ProfileController` (`edit`, `update`, `destroy`) |
-| `Resource /tickets` | `tickets.*` | `auth` | `TicketController` (`index`, `create`, `store`, `edit`, `update`, `destroy`) |
+| `Resource /tickets` | `tickets.*` | `auth` | `TicketController` (`index`, `create`, `store`, `show`, `edit`, `update`, `destroy`) |
+| `POST /tickets/{ticket}/reopen` | `tickets.reopen` | `auth` | `TicketController@reopen` |
+| `POST /tickets/{ticket}/comments` | `tickets.comments.store` | `auth` | `TicketController@storeComment` |
+| `GET /users`, `PATCH /users/{user}/role` | `users.*` | `auth` | `UserController` (`index`, `updateRole`) — Admin only |
+| `GET/POST/DELETE /categories` | `categories.*` | `auth` | `CategoryController` (`index`, `store`, `destroy`) — Admin only |
+| `GET /developer/assigned`, `/developer/board` | `developer.*` | `auth` | `DeveloperController` (`assigned`, `board`) — Developer only |
+| `GET /my-activity`, `/bug-guide` | `reporter.*` | `auth` | `ReporterController` (`activity`, `guide`) — Reporter only |
 
-### 3.2 Database Schema (`database/migrations/2026_12_09_154456_create_tickets_table.php`)
-**`Tickets` Table:**
-| Column | Type | Notes |
-| :--- | :--- | :--- |
-| `id` | `bigint unsigned` (PK) | Auto-increment |
-| `user_id` | `bigint unsigned` (FK) | References `users.id` (`onDelete('cascade')`) |
-| `Title` | `varchar(255)` | Ticket title |
-| `Description` | `text` | Detailed issue description |
-| `Category` | `varchar(255)` | `Software`, `Hardware`, `Network` |
-| `Priority` | `varchar(255)` | `Low`, `Medium`, `High` (default: `Low`) |
-| `Status` | `varchar(255)` | `Open`, `In Progress`, `Resolved` (default: `Open`) |
+### 3.2 Database Schema
+- **`users`**: Standard Laravel user columns + `role` (`'admin'`, `'developer'`, `'reporter'`, default `'reporter'`).
+- **`Tickets`** (`$timestamps = false`):
+  - `id` (PK), `user_id` (FK → `users.id`), `assigned_to` (nullable FK → `users.id`)
+  - `Title`, `Description`, `Category`, `Priority` (`Low`, `Medium`, `High`), `Status` (`Open`, `In Progress`, `Resolved`)
+  - **Structured QA Fields:** `environment`, `steps_to_reproduce`, `expected_result`, `actual_result` (all nullable)
+  - **Attachments:** `attachment_path`, `attachment_name` (nullable, stored on `public` disk)
+- **`ticket_comments`**: `id`, `ticket_id` (FK → `Tickets.id`, cascade delete), `user_id` (FK → `users.id`), `comment`, timestamps.
+- **`categories`**: Dynamic ticket categories managed by Admins (`Software`, `Hardware`, `Network`, `UI/UX`, `Database`, `Security`, `Performance`, `Other`).
 
-*(Note: Standard Laravel `users`, `cache`, and `jobs` tables are also included.)*
-
-### 3.3 Models
-- **`App\Models\User`** (`app/Models/User.php`):
-  - `tickets()` (`hasMany(Ticket::class)`)
-- **`App\Models\Ticket`** (`app/Models/Ticket.php`):
-  - Bound to table `Tickets` with `public $timestamps = false`
-  - Fillable: `user_id`, `Title`, `Description`, `Category`, `Priority`, `Status`
-  - `user()` (`belongsTo(User::class)`)
-
-### 3.4 Controller & Views
-- **`App\Http\Controllers\TicketController`** (`app/Http/Controllers/TicketController.php`):
-  - `index`: Fetches tickets with `user` eager-loaded, ordered by `id` descending; supports filtering by `Status`; calculates `$stats` (`total`, `open`, `in_progress`, `resolved`).
-  - `create` / `store`: Validates `Title`, `Description`, `Category` (`in:Software,Hardware,Network`), `Priority` (`in:Low,Medium,High`) and creates a ticket with `Status = 'Open'`.
-  - `edit` / `update` / `destroy`: Enforces ownership via `authorizeOwner()` (`abort_if($ticket->user_id !== Auth::id(), 403)`), validates fields including `Status` (`in:Open,In Progress,Resolved`), and updates or deletes the ticket.
-- **Blade Views** (`resources/views/tickets/`):
-  - `index.blade.php`: Summary cards, `Status` filter dropdown, ticket table with owner-only `Edit` / `Delete` actions.
-  - `create.blade.php`: Ticket creation form with `old()` and `@error` feedback.
-  - `edit.blade.php`: Ticket update form with `old()` and `@error` feedback.
+### 3.3 Authorization (`App\Policies\TicketPolicy`)
+| Capability | Admin | Developer | Reporter |
+| :--- | :---: | :---: | :---: |
+| View &amp; Comment | All tickets | All tickets | Own tickets only |
+| Create Ticket | Yes | Yes | Yes |
+| Edit Content / QA Fields / Attachments | Any ticket | No (`Status` only) | Own tickets only |
+| Update `Status` | Any ticket | Assigned tickets only | Own tickets only |
+| Assign Developer | Yes | No | No |
+| Reopen (`Resolved` → `In Progress`) | Any ticket | No (`403`) | Own tickets only |
+| Delete Ticket | Any ticket | No (`403`) | Own tickets only |
 
 ---
 
-## 4. Issues Identified & Resolved
-1. **Missing `created_at` Column Error**: Disabled Eloquent timestamps (`$timestamps = false`) on `Ticket` and changed `latest()` to `latest('id')` in `TicketController@index`.
-2. **Attribute & Form Casing Mismatch**: Standardized all ticket attributes, form inputs, validation rules, and filter keys to PascalCase (`Title`, `Description`, `Category`, `Priority`, `Status`).
-3. **Broken `User::tickets()` Relationship**: Fixed `Tickets::class` to `Ticket::class` in `app/Models/User.php`.
-4. **Missing `show()` Route Handler**: Excluded unused `show` route in `routes/web.php` (`->except(['show'])`).
-5. **Authorization (IDOR) & Validation**: Added owner-only authorization checks on `edit`, `update`, and `destroy`, plus `in:...` validation rules and `old()`/`@error` form handling.
-6. **Summary Cards & Migration Casing**: Passed `$stats` from `TicketController@index` to `index.blade.php` and fixed `Schema::dropIfExists('Tickets')` in the migration `down()` method.
-7. **Localization Cleanup**: Replaced Gujarati placeholder text in `create.blade.php` with English placeholders.
+## 4. Key Implemented Features
+1. **Zero-Refresh AJAX Ticket Workspace:** Live search by `Title`, multi-filter (`Status`, `Priority`, `Category`, `Assigned to Me`), pagination, and blurred modals for Create, Quick-View Details, and Edit.
+2. **Screenshot &amp; File Attachments:** Supports image previews (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) and document/log downloads (`.pdf`, `.txt`, `.log`, `.zip`, max 5 MB) with automatic storage cleanup on replace, remove, or ticket deletion.
+3. **Structured QA Fields:** Optional *Environment*, *Steps to Reproduce*, *Expected Result*, and *Actual Result* sections in ticket creation, editing, modal quick-view, and full detail page.
+4. **Reopen Workflow &amp; Audit Timeline:** Admins and owning Reporters can reopen `Resolved` tickets back to `In Progress` with an optional retest-failure reason; all status, priority, assignee, and reopen transitions are automatically logged in `ticket_comments`.
+5. **Light &amp; Dark Mode Branding:** Custom **VeriFix** theme with `localStorage` persistence, theme-aware brand logos (`logo-light.png` / `logo-dark.png`), and favicons.
 
 ---
 
 ## 5. Testing Status
-- **`php artisan test`**: **25 passed** (61 assertions) — covers the default Laravel Breeze authentication, profile, and example test suites.
-- **Gap**: No custom feature tests exist yet for `TicketController` CRUD, validation, filtering, or authorization.
-
----
-
-## 6. Recommended Next Steps (For QA & Portfolio)
-1. **Automated Feature Tests**: Add `tests/Feature/TicketTest.php` covering ticket creation, validation failures, `Status` filtering, and `403` ownership checks.
-2. **Manual QA Documentation**: Add a `TEST_CASES.md` documenting positive, negative, boundary, and security test cases.
-3. **E2E Browser Tests**: Add Playwright or Laravel Dusk tests for full user flows (Login → Create → Filter → Edit → Delete).
-4. **QA-Focused Enhancements**: Add a ticket detail view (`show.blade.php`), `Steps to Reproduce` / `Expected Result` / `Actual Result` fields, `Severity`, comments/activity log, and search/pagination.
+- **`php artisan test`**: **57 passed (262 assertions)**.
+- **`TicketSystemTest.php`** verifies:
+  - Guest redirects &amp; authentication
+  - Reporter IDOR protection &amp; ownership boundaries
+  - Developer assigned-only `Status` updates &amp; `403` restrictions
+  - Admin full CRUD, assignment, and reopen access
+  - Search &amp; multi-filter query behavior
+  - File attachment upload, MIME validation, and storage cleanup
+  - Structured QA fields creation &amp; role-based editing
+  - Reopen workflow (`Resolved` → `In Progress`), timeline logging, and `422` non-resolved guard
