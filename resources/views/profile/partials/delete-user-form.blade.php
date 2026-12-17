@@ -4,7 +4,7 @@
     <div>
         <h3 class="font-display h6 fw-bold text-danger mb-1">Delete Account</h3>
         <p class="small text-secondary mb-0" style="max-width: 580px;">
-            Permanently remove your BugTrack account and all tickets or comments associated with it. This action cannot be undone.
+            Permanently remove your VeriFix account and all tickets or comments associated with it. This action cannot be undone.
         </p>
     </div>
 

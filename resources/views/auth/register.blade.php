@@ -1,7 +1,7 @@
 <x-guest-layout>
     <div class="mb-4">
         <h2 class="font-display h4 fw-bold mb-1">Create your account</h2>
-        <p class="small text-secondary mb-0">Get started with BugTrack to report and track issues.</p>
+        <p class="small text-secondary mb-0">Get started with VeriFix to report and track issues.</p>
     </div>
 
     <form method="POST" action="{{ route('register') }}">

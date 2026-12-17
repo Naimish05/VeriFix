@@ -5,7 +5,12 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'BugTrack') }}</title>
+        <title>{{ config('app.name', 'VeriFix') }}</title>
+
+        <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
+        <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
+        <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('apple-touch-icon.png') }}">
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,12 +42,8 @@
                 <div class="d-none d-lg-flex col-lg-5 bt-hero-gradient text-white p-5 flex-column justify-content-between">
                     <div>
                         <a href="/" class="d-inline-flex align-items-center gap-2 text-decoration-none text-white">
-                            <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-white bg-opacity-10 border border-white border-opacity-25" style="width: 40px; height: 40px;">
-                                <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                </svg>
-                            </span>
-                            <span class="font-display fs-5 fw-bold">BugTrack</span>
+                            <x-brand-logo size="40" />
+                            <span class="font-display fs-5 fw-bold">VeriFix</span>
                         </a>
                     </div>
 
@@ -83,7 +84,7 @@
                     </div>
 
                     <div class="text-white-50 small">
-                        BugTrack Workspace &middot; Issue &amp; QA Tracking
+                        VeriFix Workspace &middot; Issue &amp; QA Tracking
                     </div>
                 </div>
 
@@ -98,12 +99,8 @@
                         </svg>
                     </button>
                     <a href="/" class="d-flex d-lg-none align-items-center gap-2 text-decoration-none text-dark mb-4">
-                        <span class="d-inline-flex align-items-center justify-content-center rounded-3 text-white shadow-sm" style="width: 36px; height: 36px; background: var(--bt-primary);">
-                            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                            </svg>
-                        </span>
-                        <span class="font-display fs-5 fw-bold">BugTrack</span>
+                        <x-brand-logo size="36" />
+                        <span class="font-display fs-5 fw-bold">VeriFix</span>
                     </a>
 
                     <div class="bt-card p-4 p-sm-5 w-100 animate-enter-delay-1" style="max-width: 440px;">

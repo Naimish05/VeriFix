@@ -30,6 +30,9 @@
              editErrors: {},
              commentText: '',
              commentError: '',
+             reopenBoxOpen: false,
+             reopenReason: '',
+             reopenError: '',
              stats: {{ Js::from($stats) }},
              filters: {
                  search: {{ Js::from(request('search', '')) }},
@@ -97,6 +100,33 @@
                      this.submitting = false;
                  }
              },
+             async submitReopen(event) {
+                 const form = event.target;
+                 this.reopenError = '';
+                 this.submitting = true;
+                 try {
+                     const response = await fetch(form.action, {
+                         method: 'POST',
+                         headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                         body: new FormData(form),
+                     });
+                     const data = await response.json();
+                     if (response.ok) {
+                         if (data.stats) this.stats = data.stats;
+                         this.activeTicket.Status = 'In Progress';
+                         this.activeTicket.statusBadge = 'badge-soft-purple';
+                         this.activeTicket.canReopen = false;
+                         if (data.comment) this.activeTicket.comments.push(data.comment);
+                         this.reopenReason = '';
+                         this.reopenBoxOpen = false;
+                         await this.fetchTickets();
+                     } else {
+                         this.reopenError = data.message || 'Unable to reopen ticket.';
+                     }
+                 } finally {
+                     this.submitting = false;
+                 }
+             },
              async submitUpdateTicket(event) {
                  const form = event.target;
                  this.editErrors = {};
@@ -114,6 +144,33 @@
                          await this.fetchTickets();
                      } else if (response.status === 422 && data.errors) {
                          this.editErrors = data.errors;
+                     }
+                 } finally {
+                     this.submitting = false;
+                 }
+             },
+             async submitReopen(event) {
+                 const form = event.target;
+                 this.reopenError = '';
+                 this.submitting = true;
+                 try {
+                     const response = await fetch(form.action, {
+                         method: 'POST',
+                         headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                         body: new FormData(form),
+                     });
+                     const data = await response.json();
+                     if (response.ok) {
+                         if (data.stats) this.stats = data.stats;
+                         this.activeTicket.Status = 'In Progress';
+                         this.activeTicket.statusBadge = 'badge-soft-purple';
+                         this.activeTicket.canReopen = false;
+                         if (data.comment) this.activeTicket.comments.push(data.comment);
+                         this.reopenReason = '';
+                         this.reopenBoxOpen = false;
+                         await this.fetchTickets();
+                     } else {
+                         this.reopenError = data.message || 'Unable to reopen ticket.';
                      }
                  } finally {
                      this.submitting = false;
@@ -160,6 +217,33 @@
                      this.submitting = false;
                  }
              },
+             async submitReopen(event) {
+                 const form = event.target;
+                 this.reopenError = '';
+                 this.submitting = true;
+                 try {
+                     const response = await fetch(form.action, {
+                         method: 'POST',
+                         headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                         body: new FormData(form),
+                     });
+                     const data = await response.json();
+                     if (response.ok) {
+                         if (data.stats) this.stats = data.stats;
+                         this.activeTicket.Status = 'In Progress';
+                         this.activeTicket.statusBadge = 'badge-soft-purple';
+                         this.activeTicket.canReopen = false;
+                         if (data.comment) this.activeTicket.comments.push(data.comment);
+                         this.reopenReason = '';
+                         this.reopenBoxOpen = false;
+                         await this.fetchTickets();
+                     } else {
+                         this.reopenError = data.message || 'Unable to reopen ticket.';
+                     }
+                 } finally {
+                     this.submitting = false;
+                 }
+             },
              setStatusFilter(status) {
                  this.filters.Status = status;
                  this.fetchTickets();
@@ -181,6 +265,9 @@
              openDetail(ticket) {
                  this.commentText = '';
                  this.commentError = '';
+                 this.reopenBoxOpen = false;
+                 this.reopenReason = '';
+                 this.reopenError = '';
                  this.activeTicket = ticket;
                  this.detailOpen = true;
                  this.$nextTick(() => {
@@ -334,8 +421,8 @@
             <div>
                 <!-- 1. CREATE TICKET POPUP MODAL -->
                 <div x-show="createOpen" x-cloak x-transition.opacity @click="createOpen = false" class="bt-modal-backdrop">
-            <div x-show="createOpen" x-transition @click.stop class="bt-card shadow-lg w-100 overflow-hidden" style="max-width: 580px;">
-                <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center" style="background-color: #f2f3ff;">
+            <div x-show="createOpen" x-transition @click.stop class="bt-card shadow-lg w-100 overflow-hidden d-flex flex-column" style="max-width: 640px; max-height: 90vh;">
+                <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center flex-shrink-0" style="background-color: #f2f3ff;">
                     <div>
                         <h3 class="font-display h6 fw-bold mb-0">Create New Ticket</h3>
                         <p class="small text-secondary mb-0" style="font-size: 12px;">Report a new bug or IT support request.</p>
@@ -343,7 +430,7 @@
                     <button type="button" @click="createOpen = false" class="btn-close btn-sm"></button>
                 </div>
 
-                <form action="{{ route('tickets.store') }}" method="POST" @submit.prevent="submitCreateTicket($event)" class="p-4">
+                <form action="{{ route('tickets.store') }}" method="POST" enctype="multipart/form-data" @submit.prevent="submitCreateTicket($event)" class="p-4 overflow-auto">
                     @csrf
                     <input type="hidden" name="_form" value="create">
 
@@ -378,11 +465,48 @@
                         </div>
                     </div>
 
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <label for="create_Description" class="form-label small fw-semibold">Description</label>
-                        <textarea id="create_Description" name="Description" rows="4" required
+                        <textarea id="create_Description" name="Description" rows="3" required
                                   placeholder="Describe the issue in detail..." :class="createErrors.Description ? 'is-invalid' : ''" class="form-control rounded-3">{{ old('_form') === 'create' ? old('Description') : '' }}</textarea>
                         <div x-show="createErrors.Description" x-cloak class="text-danger small mt-1" x-text="createErrors.Description?.[0]"></div>
+                    </div>
+
+                    <div class="p-3 rounded-3 bg-light border mb-3">
+                        <div class="text-uppercase text-secondary fw-semibold mb-2" style="font-size: 11px;">Structured QA Details <span class="fw-normal text-lowercase">(optional)</span></div>
+
+                        <div class="mb-2">
+                            <label for="create_environment" class="form-label small fw-semibold mb-1">Environment (Browser / OS / Build)</label>
+                            <input id="create_environment" type="text" name="environment" value="{{ old('_form') === 'create' ? old('environment') : '' }}"
+                                   placeholder="e.g., Chrome 130 · Ubuntu 24.04 · Production" class="form-control form-control-sm rounded-3">
+                        </div>
+
+                        <div class="mb-2">
+                            <label for="create_steps_to_reproduce" class="form-label small fw-semibold mb-1">Steps to Reproduce</label>
+                            <textarea id="create_steps_to_reproduce" name="steps_to_reproduce" rows="2"
+                                      placeholder="1. Open login page&#10;2. Submit empty form&#10;3. Observe 500 error" class="form-control form-control-sm rounded-3">{{ old('_form') === 'create' ? old('steps_to_reproduce') : '' }}</textarea>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <label for="create_expected_result" class="form-label small fw-semibold mb-1">Expected Result</label>
+                                <textarea id="create_expected_result" name="expected_result" rows="2"
+                                          placeholder="What should happen?" class="form-control form-control-sm rounded-3">{{ old('_form') === 'create' ? old('expected_result') : '' }}</textarea>
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="create_actual_result" class="form-label small fw-semibold mb-1">Actual Result</label>
+                                <textarea id="create_actual_result" name="actual_result" rows="2"
+                                          placeholder="What actually happened?" class="form-control form-control-sm rounded-3">{{ old('_form') === 'create' ? old('actual_result') : '' }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="create_attachment" class="form-label small fw-semibold">Screenshot / Attachment <span class="text-secondary fw-normal">(Optional)</span></label>
+                        <input id="create_attachment" type="file" name="attachment" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.log,.zip"
+                               :class="createErrors.attachment ? 'is-invalid' : ''" class="form-control form-control-sm rounded-3">
+                        <div class="form-text" style="font-size: 11px;">Max 5MB &middot; PNG, JPG, WEBP, GIF, PDF, TXT, LOG, ZIP</div>
+                        <div x-show="createErrors.attachment" x-cloak class="text-danger small mt-1" x-text="createErrors.attachment?.[0]"></div>
                     </div>
 
                     <div class="d-flex justify-content-end gap-2 border-top pt-3">
@@ -438,6 +562,67 @@
                                 <div class="p-3 rounded-3 bg-light border small" style="white-space: pre-line;" x-text="activeTicket.Description"></div>
                             </div>
 
+                            <template x-if="activeTicket.environment || activeTicket.steps_to_reproduce || activeTicket.expected_result || activeTicket.actual_result">
+                                <div>
+                                    <div class="text-uppercase text-secondary fw-semibold mb-2" style="font-size: 11px;">QA Reproduction &amp; Verification Details</div>
+                                    <div class="p-3 rounded-3 bg-light border d-flex flex-column gap-3 small">
+                                        <template x-if="activeTicket.environment">
+                                            <div>
+                                                <span class="text-uppercase text-secondary fw-semibold d-block mb-1" style="font-size: 10px;">Environment</span>
+                                                <span class="badge rounded-pill badge-soft-secondary" x-text="activeTicket.environment"></span>
+                                            </div>
+                                        </template>
+                                        <template x-if="activeTicket.steps_to_reproduce">
+                                            <div>
+                                                <span class="text-uppercase text-secondary fw-semibold d-block mb-1" style="font-size: 10px;">Steps to Reproduce</span>
+                                                <div style="white-space: pre-line;" x-text="activeTicket.steps_to_reproduce"></div>
+                                            </div>
+                                        </template>
+                                        <template x-if="activeTicket.expected_result || activeTicket.actual_result">
+                                            <div class="row g-2">
+                                                <template x-if="activeTicket.expected_result">
+                                                    <div class="col-sm-6">
+                                                        <span class="text-uppercase text-success fw-semibold d-block mb-1" style="font-size: 10px;">Expected Result</span>
+                                                        <div class="p-2 rounded-3 border bg-white" style="white-space: pre-line;" x-text="activeTicket.expected_result"></div>
+                                                    </div>
+                                                </template>
+                                                <template x-if="activeTicket.actual_result">
+                                                    <div class="col-sm-6">
+                                                        <span class="text-uppercase text-danger fw-semibold d-block mb-1" style="font-size: 10px;">Actual Result</span>
+                                                        <div class="p-2 rounded-3 border bg-white" style="white-space: pre-line;" x-text="activeTicket.actual_result"></div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <template x-if="activeTicket.attachmentUrl">
+                                <div>
+                                    <div class="text-uppercase text-secondary fw-semibold mb-2" style="font-size: 11px;">Attachment</div>
+                                    <div class="p-3 rounded-3 bg-light border">
+                                        <template x-if="activeTicket.isImageAttachment">
+                                            <div>
+                                                <a :href="activeTicket.attachmentUrl" target="_blank" rel="noopener noreferrer" class="d-inline-block">
+                                                    <img :src="activeTicket.attachmentUrl" :alt="activeTicket.attachmentName || 'Ticket attachment'" class="img-fluid rounded-3 border" style="max-height: 220px; object-fit: contain;">
+                                                </a>
+                                                <div class="mt-2 d-flex align-items-center justify-content-between gap-2 small">
+                                                    <span class="text-secondary text-truncate" x-text="activeTicket.attachmentName"></span>
+                                                    <a :href="activeTicket.attachmentUrl" target="_blank" rel="noopener noreferrer" class="fw-semibold text-indigo text-decoration-none flex-shrink-0">Open Full Image &rarr;</a>
+                                                </div>
+                                            </div>
+                                        </template>
+                                        <template x-if="!activeTicket.isImageAttachment">
+                                            <div class="d-flex align-items-center justify-content-between gap-2 small">
+                                                <span class="fw-medium text-truncate" x-text="activeTicket.attachmentName || 'Attachment'"></span>
+                                                <a :href="activeTicket.attachmentUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary rounded-3 flex-shrink-0">Download File</a>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+
                             <div class="border-top pt-3">
                                 <div class="d-flex justify-content-between align-items-center mb-3">
                                     <span class="text-uppercase text-secondary fw-semibold" style="font-size: 11px;">Activity &amp; Retest Notes</span>
@@ -475,6 +660,30 @@
                                         </button>
                                     </div>
                                 </form>
+
+                                <template x-if="activeTicket.canReopen">
+                                    <div class="mt-3 pt-3 border-top">
+                                        <div class="d-flex align-items-center justify-content-between gap-2">
+                                            <span class="small text-secondary">Fix failed QA retest?</span>
+                                            <button type="button" @click="reopenBoxOpen = !reopenBoxOpen" class="btn btn-outline-warning btn-sm rounded-3 px-3 fw-semibold">
+                                                Reopen Ticket
+                                            </button>
+                                        </div>
+                                        <form x-show="reopenBoxOpen" x-cloak :action="activeTicket.reopenUrl" method="POST" @submit.prevent="submitReopen($event)" class="mt-2 p-3 rounded-3 bg-light border">
+                                            @csrf
+                                            <label class="form-label small fw-semibold mb-1">Reopen Reason <span class="text-secondary fw-normal">(Optional)</span></label>
+                                            <input type="text" name="reason" x-model="reopenReason" placeholder="e.g., Issue still reproduces on Safari mobile..." class="form-control form-control-sm rounded-3 mb-2">
+                                            <div x-show="reopenError" x-cloak class="text-danger small mb-2" x-text="reopenError"></div>
+                                            <div class="d-flex justify-content-end gap-2">
+                                                <button type="button" @click="reopenBoxOpen = false" class="btn btn-outline-secondary btn-sm rounded-3">Cancel</button>
+                                                <button type="submit" :disabled="submitting" class="btn btn-warning btn-sm rounded-3 fw-semibold">
+                                                    <span x-show="!submitting">Confirm Reopen &rarr; In Progress</span>
+                                                    <span x-show="submitting" x-cloak>Reopening...</span>
+                                                </button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </template>
                             </div>
                         </div>
 
@@ -494,10 +703,10 @@
 
         <!-- 3. UPDATE TICKET POPUP MODAL -->
         <div x-show="editOpen" x-cloak x-transition.opacity @click="editOpen = false" class="bt-modal-backdrop">
-            <div x-show="editOpen" x-transition @click.stop class="bt-card shadow-lg w-100 overflow-hidden" style="max-width: 580px;">
+            <div x-show="editOpen" x-transition @click.stop class="bt-card shadow-lg w-100 overflow-hidden d-flex flex-column" style="max-width: 640px; max-height: 90vh;">
                 <template x-if="editTicket">
-                    <div>
-                        <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center" style="background-color: #f2f3ff;">
+                    <div class="d-flex flex-column" style="max-height: 90vh;">
+                        <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center flex-shrink-0" style="background-color: #f2f3ff;">
                             <div>
                                 <h3 class="font-display h6 fw-bold mb-0" x-text="'Update Ticket #' + editTicket.id"></h3>
                                 <p class="small text-secondary mb-0" style="font-size: 12px;">Modify ticket details or update its current status.</p>
@@ -505,7 +714,7 @@
                             <button type="button" @click="editOpen = false" class="btn-close btn-sm"></button>
                         </div>
 
-                        <form :action="editTicket.updateUrl" method="POST" @submit.prevent="submitUpdateTicket($event)" class="p-4">
+                        <form :action="editTicket.updateUrl" method="POST" enctype="multipart/form-data" @submit.prevent="submitUpdateTicket($event)" class="p-4 overflow-auto">
                             @csrf
                             @method('PUT')
                             <input type="hidden" name="_form" value="edit">
@@ -564,11 +773,61 @@
                                 </div>
                             @endif
 
-                            <div class="mb-4">
+                            <div class="mb-3">
                                 <label for="edit_Description" class="form-label small fw-semibold">Description</label>
-                                <textarea id="edit_Description" name="Description" rows="4" required @disabled($isDeveloper) x-model="editTicket.Description" :class="editErrors.Description ? 'is-invalid' : ''" class="form-control rounded-3"></textarea>
+                                <textarea id="edit_Description" name="Description" rows="3" required @disabled($isDeveloper) x-model="editTicket.Description" :class="editErrors.Description ? 'is-invalid' : ''" class="form-control rounded-3"></textarea>
                                 <div x-show="editErrors.Description" x-cloak class="text-danger small mt-1" x-text="editErrors.Description?.[0]"></div>
                             </div>
+
+                            @if(!$isDeveloper)
+                                <div class="p-3 rounded-3 bg-light border mb-3">
+                                    <div class="text-uppercase text-secondary fw-semibold mb-2" style="font-size: 11px;">Structured QA Details <span class="fw-normal text-lowercase">(optional)</span></div>
+
+                                    <div class="mb-2">
+                                        <label for="edit_environment" class="form-label small fw-semibold mb-1">Environment (Browser / OS / Build)</label>
+                                        <input id="edit_environment" type="text" name="environment" x-model="editTicket.environment"
+                                               placeholder="e.g., Chrome 130 · Ubuntu 24.04 · Production" class="form-control form-control-sm rounded-3">
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label for="edit_steps_to_reproduce" class="form-label small fw-semibold mb-1">Steps to Reproduce</label>
+                                        <textarea id="edit_steps_to_reproduce" name="steps_to_reproduce" rows="2" x-model="editTicket.steps_to_reproduce"
+                                                  placeholder="1. Open login page..." class="form-control form-control-sm rounded-3"></textarea>
+                                    </div>
+
+                                    <div class="row g-2">
+                                        <div class="col-sm-6">
+                                            <label for="edit_expected_result" class="form-label small fw-semibold mb-1">Expected Result</label>
+                                            <textarea id="edit_expected_result" name="expected_result" rows="2" x-model="editTicket.expected_result"
+                                                      placeholder="What should happen?" class="form-control form-control-sm rounded-3"></textarea>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label for="edit_actual_result" class="form-label small fw-semibold mb-1">Actual Result</label>
+                                            <textarea id="edit_actual_result" name="actual_result" rows="2" x-model="editTicket.actual_result"
+                                                      placeholder="What actually happened?" class="form-control form-control-sm rounded-3"></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
+
+                            @if(!$isDeveloper)
+                                <div class="mb-4">
+                                    <label for="edit_attachment" class="form-label small fw-semibold">Screenshot / Attachment</label>
+                                    <template x-if="editTicket.attachmentUrl">
+                                        <div class="p-2 px-3 rounded-3 bg-light border mb-2 d-flex align-items-center justify-content-between gap-2 small">
+                                            <a :href="editTicket.attachmentUrl" target="_blank" rel="noopener noreferrer" class="text-indigo fw-medium text-decoration-none text-truncate" x-text="editTicket.attachmentName || 'Current Attachment'"></a>
+                                            <label class="form-check-label d-inline-flex align-items-center gap-1 text-danger mb-0 flex-shrink-0" style="cursor: pointer; font-size: 12px;">
+                                                <input type="checkbox" name="remove_attachment" value="1" class="form-check-input mt-0">
+                                                Remove
+                                            </label>
+                                        </div>
+                                    </template>
+                                    <input id="edit_attachment" type="file" name="attachment" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.log,.zip"
+                                           :class="editErrors.attachment ? 'is-invalid' : ''" class="form-control form-control-sm rounded-3">
+                                    <div class="form-text" style="font-size: 11px;">Upload a new file to add or replace (Max 5MB).</div>
+                                    <div x-show="editErrors.attachment" x-cloak class="text-danger small mt-1" x-text="editErrors.attachment?.[0]"></div>
+                                </div>
+                            @endif
 
                             <div class="d-flex justify-content-end gap-2 border-top pt-3">
                                 <button type="button" @click="editOpen = false" class="btn btn-outline-secondary rounded-3">Cancel</button>

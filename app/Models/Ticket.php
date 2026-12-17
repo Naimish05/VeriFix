@@ -26,9 +26,15 @@ class Ticket extends Model
         'assigned_to',
         'Title',
         'Description',
+        'environment',
+        'steps_to_reproduce',
+        'expected_result',
+        'actual_result',
         'Category',
         'Priority',
         'Status',
+        'attachment_path',
+        'attachment_name',
     ];
 
     public function user(){
@@ -44,5 +50,21 @@ class Ticket extends Model
     public function comments()
     {
         return $this->hasMany(TicketComment::class)->oldest();
+    }
+
+    public function attachmentUrl(): ?string
+    {
+        return $this->attachment_path ? asset('storage/' . $this->attachment_path) : null;
+    }
+
+    public function isImageAttachment(): bool
+    {
+        if (! $this->attachment_path) {
+            return false;
+        }
+
+        $ext = strtolower(pathinfo($this->attachment_path, PATHINFO_EXTENSION));
+
+        return in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
     }
 }

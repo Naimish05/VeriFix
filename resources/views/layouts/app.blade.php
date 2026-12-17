@@ -5,7 +5,12 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'BugTrack') }}</title>
+        <title>{{ config('app.name', 'VeriFix') }}</title>
+
+        <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
+        <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}">
+        <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('apple-touch-icon.png') }}">
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,12 +60,8 @@
                         </svg>
                     </button>
                     <a href="{{ route('dashboard') }}" class="d-flex align-items-center gap-2 text-decoration-none text-dark">
-                        <span class="d-inline-flex align-items-center justify-content-center rounded-3 text-white" style="width: 28px; height: 28px; background: var(--bt-primary);">
-                            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                            </svg>
-                        </span>
-                        <span class="font-display fw-bold">BugTrack</span>
+                        <x-brand-logo size="28" />
+                        <span class="font-display fw-bold">VeriFix</span>
                     </a>
                     <div class="d-flex align-items-center gap-2">
                         <button type="button" @click="toggleTheme()" class="btn btn-sm btn-outline-secondary rounded-3 d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;" :title="darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'" aria-label="Toggle dark mode">

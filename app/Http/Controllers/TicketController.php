@@ -8,6 +8,8 @@ use App\Models\TicketComment;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class TicketController extends Controller{
@@ -68,17 +70,36 @@ class TicketController extends Controller{
         $request->validate([
             'Title' => 'required|string|max:255',
             'Description' => 'required|string',
+            'environment' => 'nullable|string|max:150',
+            'steps_to_reproduce' => 'nullable|string|max:5000',
+            'expected_result' => 'nullable|string|max:3000',
+            'actual_result' => 'nullable|string|max:3000',
             'Category' => ['required', 'string', Rule::exists('categories', 'name')],
             'Priority' => 'required|string|in:Low,Medium,High',
+            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp,pdf,txt,log,zip|max:5120',
         ]);
+
+        $attachmentPath = null;
+        $attachmentName = null;
+        if ($request->hasFile('attachment')) {
+            $file = $request->file('attachment');
+            $attachmentPath = $file->store('ticket-attachments', 'public');
+            $attachmentName = $file->getClientOriginalName();
+        }
 
         Ticket::create([
             'user_id' => Auth::id(),
             'Title' => $request->Title,
             'Description' => $request->Description,
+            'environment' => $request->environment,
+            'steps_to_reproduce' => $request->steps_to_reproduce,
+            'expected_result' => $request->expected_result,
+            'actual_result' => $request->actual_result,
             'Category' => $request->Category,
             'Priority' => $request->Priority,
-            'Status' => 'Open'
+            'Status' => 'Open',
+            'attachment_path' => $attachmentPath,
+            'attachment_name' => $attachmentName,
         ]);
 
         if ($request->ajax() || $request->wantsJson()) {
@@ -93,7 +114,7 @@ class TicketController extends Controller{
     
     public function show(Ticket $ticket)
     {
-        $this->authorizeTicketAccess($ticket);
+        Gate::authorize('view', $ticket);
 
         $ticket->load(['user', 'assignee', 'comments.user']);
 
@@ -102,7 +123,7 @@ class TicketController extends Controller{
 
     public function storeComment(Request $request, Ticket $ticket)
     {
-        $this->authorizeTicketAccess($ticket);
+        Gate::authorize('comment', $ticket);
 
         $request->validate([
             'comment' => 'required|string|max:2000',
@@ -131,9 +152,64 @@ class TicketController extends Controller{
         return redirect()->route('tickets.show', $ticket)->with('success', 'Comment Added Successfully!');
     }
 
+    public function reopen(Request $request, Ticket $ticket)
+    {
+        $user = Auth::user();
+        Gate::authorize('reopen', $ticket);
+
+        $ticket->refresh();
+
+        if (strcasecmp(trim((string) $ticket->Status), 'Resolved') !== 0) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'message' => 'Only resolved tickets can be reopened. (Current status: ' . ($ticket->Status ?? 'Unknown') . ')',
+                ], 422);
+            }
+
+            return redirect()->route('tickets.show', $ticket)->with('error', 'Only resolved tickets can be reopened.');
+        }
+
+        $request->validate([
+            'reason' => 'nullable|string|max:1000',
+        ]);
+
+        $ticket->update(['Status' => 'In Progress']);
+
+        $reason = trim((string) $request->input('reason', ''));
+        $logMessage = 'Reopened ticket from "Resolved" to "In Progress" (QA retest failed).';
+        if ($reason !== '') {
+            $logMessage .= ' Reason: ' . $reason;
+        }
+
+        $comment = TicketComment::create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $user->id,
+            'comment' => $logMessage,
+        ]);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            $comment->load('user');
+
+            return response()->json([
+                'message' => 'Ticket Reopened Successfully!',
+                'status' => 'In Progress',
+                'stats' => $this->getTicketStats($user),
+                'comment' => [
+                    'id' => $comment->id,
+                    'author' => $comment->user->name,
+                    'role' => ucfirst($comment->user->role ?? 'reporter'),
+                    'comment' => $comment->comment,
+                    'time' => $comment->created_at?->diffForHumans() ?? 'Just now',
+                ],
+            ]);
+        }
+
+        return redirect()->route('tickets.show', $ticket)->with('success', 'Ticket Reopened Successfully!');
+    }
+
     public function edit(Ticket $ticket){
 
-        $this->authorizeEdit($ticket);
+        Gate::authorize('update', $ticket);
 
         $categories = Category::orderBy('name')->pluck('name');
         $developers = Auth::user()->isAdmin()
@@ -145,7 +221,7 @@ class TicketController extends Controller{
 
     public function update(Request $request, Ticket $ticket){
 
-        $this->authorizeEdit($ticket);
+        Gate::authorize('update', $ticket);
 
         $oldStatus = $ticket->Status;
         $oldPriority = $ticket->Priority;
@@ -172,12 +248,28 @@ class TicketController extends Controller{
         $rules = [
             'Title' => 'required|string|max:255',
             'Description' => 'required|string',
+            'environment' => 'nullable|string|max:150',
+            'steps_to_reproduce' => 'nullable|string|max:5000',
+            'expected_result' => 'nullable|string|max:3000',
+            'actual_result' => 'nullable|string|max:3000',
             'Category' => ['required', 'string', Rule::exists('categories', 'name')],
             'Priority' => 'required|string|in:Low,Medium,High',
             'Status' => 'required|string|in:Open,In Progress,Resolved',
+            'attachment' => 'nullable|file|mimes:jpg,jpeg,png,gif,webp,pdf,txt,log,zip|max:5120',
+            'remove_attachment' => 'nullable|boolean',
         ];
 
-        $fields = ['Title', 'Description', 'Category', 'Priority', 'Status'];
+        $fields = [
+            'Title',
+            'Description',
+            'environment',
+            'steps_to_reproduce',
+            'expected_result',
+            'actual_result',
+            'Category',
+            'Priority',
+            'Status',
+        ];
 
         if (Auth::user()->isAdmin()) {
             $rules['assigned_to'] = 'nullable|exists:users,id';
@@ -186,7 +278,26 @@ class TicketController extends Controller{
 
         $request->validate($rules);
 
-        $ticket->update($request->only($fields));
+        $data = $request->only($fields);
+
+        if ($request->boolean('remove_attachment') && ! $request->hasFile('attachment')) {
+            if ($ticket->attachment_path) {
+                Storage::disk('public')->delete($ticket->attachment_path);
+            }
+            $data['attachment_path'] = null;
+            $data['attachment_name'] = null;
+        }
+
+        if ($request->hasFile('attachment')) {
+            if ($ticket->attachment_path) {
+                Storage::disk('public')->delete($ticket->attachment_path);
+            }
+            $file = $request->file('attachment');
+            $data['attachment_path'] = $file->store('ticket-attachments', 'public');
+            $data['attachment_name'] = $file->getClientOriginalName();
+        }
+
+        $ticket->update($data);
         $this->recordChangeHistory($ticket, $oldStatus, $oldPriority, $oldAssignedTo);
 
         if ($request->ajax() || $request->wantsJson()) {
@@ -201,7 +312,11 @@ class TicketController extends Controller{
     
     public function destroy(Request $request, Ticket $ticket){
 
-        $this->authorizeDelete($ticket);
+        Gate::authorize('delete', $ticket);
+
+        if ($ticket->attachment_path) {
+            Storage::disk('public')->delete($ticket->attachment_path);
+        }
 
         $ticket->delete();
 
@@ -225,45 +340,6 @@ class TicketController extends Controller{
             'in_progress' => (clone $baseStatsQuery)->where('Status', 'In Progress')->count(),
             'resolved' => (clone $baseStatsQuery)->where('Status', 'Resolved')->count(),
         ];
-    }
-
-    private function authorizeTicketAccess(Ticket $ticket): void
-    {
-        $user = Auth::user();
-
-        if ($user->isAdmin() || $user->isDeveloper()) {
-            return;
-        }
-
-        abort_if(! $user->isReporter() || $ticket->user_id !== $user->id, 403);
-    }
-
-    private function authorizeEdit(Ticket $ticket): void
-    {
-        $user = Auth::user();
-
-        if ($user->isAdmin()) {
-            return;
-        }
-
-        if ($user->isDeveloper()) {
-            abort_if($ticket->assigned_to !== $user->id, 403);
-
-            return;
-        }
-
-        abort_if(! $user->isReporter() || $ticket->user_id !== $user->id, 403);
-    }
-
-    private function authorizeDelete(Ticket $ticket): void
-    {
-        $user = Auth::user();
-
-        if ($user->isAdmin()) {
-            return;
-        }
-
-        abort_if(! $user->isReporter() || $ticket->user_id !== $user->id, 403);
     }
 
     private function recordChangeHistory(Ticket $ticket, string $oldStatus, string $oldPriority, ?int $oldAssignedTo): void

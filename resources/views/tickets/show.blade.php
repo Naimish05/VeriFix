@@ -11,10 +11,22 @@
             <div class="d-flex gap-2">
                 @php
                     $currentUser = Auth::user();
-                    $canEdit = $currentUser->isAdmin()
-                        || ($currentUser->isDeveloper() && $currentUser->id === $ticket->assigned_to)
-                        || ($currentUser->isReporter() && $currentUser->id === $ticket->user_id);
+                    $canEdit = $currentUser->can('update', $ticket);
+                    $canReopen = $ticket->Status === 'Resolved' && $currentUser->can('reopen', $ticket);
                 @endphp
+                @if($canReopen)
+                    <div x-data="{ reopenOpen: false }" class="position-relative">
+                        <button type="button" @click="reopenOpen = !reopenOpen" class="btn btn-outline-warning btn-sm rounded-3 px-3 fw-semibold">
+                            Reopen Ticket
+                        </button>
+                        <form x-show="reopenOpen" x-cloak @click.outside="reopenOpen = false" action="{{ route('tickets.reopen', $ticket->id) }}" method="POST" class="bt-card p-3 shadow position-absolute end-0 mt-2" style="width: 300px; z-index: 30;">
+                            @csrf
+                            <label for="show_reopen_reason" class="form-label small fw-semibold mb-1">Reopen Reason <span class="text-secondary fw-normal">(Optional)</span></label>
+                            <input id="show_reopen_reason" type="text" name="reason" placeholder="Why did QA retest fail?" class="form-control form-control-sm rounded-3 mb-2">
+                            <button type="submit" class="btn btn-warning btn-sm w-100 rounded-3 fw-semibold">Reopen &rarr; In Progress</button>
+                        </form>
+                    </div>
+                @endif
                 @if($canEdit)
                     <a href="{{ route('tickets.edit', $ticket->id) }}" class="btn btn-indigo btn-sm rounded-3 px-3">
                         {{ $currentUser->isDeveloper() ? 'Update Status' : 'Edit Ticket' }}
@@ -88,6 +100,64 @@
                 <div class="p-4">
                     <h3 class="text-uppercase text-secondary fw-semibold mb-2" style="font-size: 11px;">Description</h3>
                     <div class="small text-dark" style="white-space: pre-line; line-height: 1.65;">{{ $ticket->Description }}</div>
+
+                    @if($ticket->environment || $ticket->steps_to_reproduce || $ticket->expected_result || $ticket->actual_result)
+                        <div class="mt-4 pt-3 border-top">
+                            <h3 class="text-uppercase text-secondary fw-semibold mb-2" style="font-size: 11px;">QA Reproduction &amp; Verification Details</h3>
+                            <div class="p-3 rounded-3 bg-light border d-flex flex-column gap-3 small">
+                                @if($ticket->environment)
+                                    <div>
+                                        <span class="text-uppercase text-secondary fw-semibold d-block mb-1" style="font-size: 10px;">Environment</span>
+                                        <span class="badge rounded-pill badge-soft-secondary">{{ $ticket->environment }}</span>
+                                    </div>
+                                @endif
+                                @if($ticket->steps_to_reproduce)
+                                    <div>
+                                        <span class="text-uppercase text-secondary fw-semibold d-block mb-1" style="font-size: 10px;">Steps to Reproduce</span>
+                                        <div style="white-space: pre-line;">{{ $ticket->steps_to_reproduce }}</div>
+                                    </div>
+                                @endif
+                                @if($ticket->expected_result || $ticket->actual_result)
+                                    <div class="row g-2">
+                                        @if($ticket->expected_result)
+                                            <div class="col-sm-6">
+                                                <span class="text-uppercase text-success fw-semibold d-block mb-1" style="font-size: 10px;">Expected Result</span>
+                                                <div class="p-2 rounded-3 border bg-white" style="white-space: pre-line;">{{ $ticket->expected_result }}</div>
+                                            </div>
+                                        @endif
+                                        @if($ticket->actual_result)
+                                            <div class="col-sm-6">
+                                                <span class="text-uppercase text-danger fw-semibold d-block mb-1" style="font-size: 10px;">Actual Result</span>
+                                                <div class="p-2 rounded-3 border bg-white" style="white-space: pre-line;">{{ $ticket->actual_result }}</div>
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
+
+                    @if($ticket->attachment_path)
+                        <div class="mt-4 pt-3 border-top">
+                            <h3 class="text-uppercase text-secondary fw-semibold mb-2" style="font-size: 11px;">Attachment</h3>
+                            <div class="p-3 rounded-3 bg-light border">
+                                @if($ticket->isImageAttachment())
+                                    <a href="{{ $ticket->attachmentUrl() }}" target="_blank" rel="noopener noreferrer" class="d-inline-block">
+                                        <img src="{{ $ticket->attachmentUrl() }}" alt="{{ $ticket->attachment_name ?? 'Ticket attachment' }}" class="img-fluid rounded-3 border" style="max-height: 320px; object-fit: contain;">
+                                    </a>
+                                    <div class="mt-2 d-flex align-items-center justify-content-between gap-2 small">
+                                        <span class="text-secondary text-truncate">{{ $ticket->attachment_name }}</span>
+                                        <a href="{{ $ticket->attachmentUrl() }}" target="_blank" rel="noopener noreferrer" class="fw-semibold text-indigo text-decoration-none flex-shrink-0">Open Full Image &rarr;</a>
+                                    </div>
+                                @else
+                                    <div class="d-flex align-items-center justify-content-between gap-2 small">
+                                        <span class="fw-medium text-truncate">{{ $ticket->attachment_name ?? 'Attachment' }}</span>
+                                        <a href="{{ $ticket->attachmentUrl() }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary rounded-3 flex-shrink-0">Download File</a>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
                 </div>
             </div>
 

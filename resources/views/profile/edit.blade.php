@@ -3,7 +3,7 @@
         <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
             <div>
                 <h2 class="font-display h4 fw-bold mb-1">Account Settings</h2>
-                <p class="small text-secondary mb-0">Manage your BugTrack profile, password, and account preferences.</p>
+                <p class="small text-secondary mb-0">Manage your VeriFix profile, password, and account preferences.</p>
             </div>
             <a href="{{ route('dashboard') }}" class="btn btn-outline-secondary btn-sm rounded-3 align-self-start align-self-sm-auto">
                 &larr; Back to Dashboard

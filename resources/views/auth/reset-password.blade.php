@@ -1,7 +1,7 @@
 <x-guest-layout>
     <div class="mb-4">
         <h2 class="font-display h4 fw-bold mb-1">Choose a new password</h2>
-        <p class="small text-secondary mb-0">Set a strong new password for your BugTrack account.</p>
+        <p class="small text-secondary mb-0">Set a strong new password for your VeriFix account.</p>
     </div>
 
     <form method="POST" action="{{ route('password.store') }}">

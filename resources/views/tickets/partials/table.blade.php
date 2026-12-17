@@ -37,15 +37,17 @@
                         'In Progress' => 'badge-soft-purple',
                         default => 'badge-soft-primary',
                     };
-                    $canEdit = $currentUser->isAdmin()
-                        || ($currentUser->isDeveloper() && $currentUser->id === $ticket->assigned_to)
-                        || ($currentUser->isReporter() && $currentUser->id === $ticket->user_id);
-                    $canDelete = $currentUser->isAdmin() || ($currentUser->isReporter() && $currentUser->id === $ticket->user_id);
+                    $canEdit = $currentUser->can('update', $ticket);
+                    $canDelete = $currentUser->can('delete', $ticket);
 
                     $ticketPayload = [
                         'id' => $ticket->id,
                         'Title' => $ticket->Title,
                         'Description' => $ticket->Description,
+                        'environment' => $ticket->environment,
+                        'steps_to_reproduce' => $ticket->steps_to_reproduce,
+                        'expected_result' => $ticket->expected_result,
+                        'actual_result' => $ticket->actual_result,
                         'Category' => $ticket->Category,
                         'Priority' => $ticket->Priority,
                         'Status' => $ticket->Status,
@@ -56,10 +58,15 @@
                         'priorityBadge' => $priorityBadge,
                         'statusBadge' => $statusBadge,
                         'canEdit' => $canEdit,
+                        'canReopen' => $ticket->Status === 'Resolved' && $currentUser->can('reopen', $ticket),
+                        'reopenUrl' => route('tickets.reopen', $ticket->id),
                         'editLabel' => $isDeveloper ? 'Update Status' : 'Edit Ticket',
                         'updateUrl' => route('tickets.update', $ticket->id),
                         'commentUrl' => route('tickets.comments.store', $ticket->id),
                         'showUrl' => route('tickets.show', $ticket->id),
+                        'attachmentUrl' => $ticket->attachmentUrl(),
+                        'attachmentName' => $ticket->attachment_name,
+                        'isImageAttachment' => $ticket->isImageAttachment(),
                         'comments' => $ticket->comments->map(fn ($c) => [
                             'id' => $c->id,
                             'author' => $c->user->name,
@@ -71,7 +78,16 @@
                 @endphp
                 <tr @click="openDetail({{ Js::from($ticketPayload) }})" style="cursor: pointer;">
                     <td class="px-4 py-3 font-monospace text-secondary">#{{ $ticket->id }}</td>
-                    <td class="py-3 fw-semibold text-dark">{{ $ticket->Title }}</td>
+                    <td class="py-3 fw-semibold text-dark">
+                        <span>{{ $ticket->Title }}</span>
+                        @if($ticket->attachment_path)
+                            <span class="ms-1 text-secondary" title="Has attachment: {{ $ticket->attachment_name }}">
+                                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" class="align-text-bottom">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                </svg>
+                            </span>
+                        @endif
+                    </td>
                     <td class="py-3 text-secondary">{{ $ticket->Category }}</td>
                     <td class="py-3"><span class="badge rounded-pill {{ $priorityBadge }}">{{ $ticket->Priority }}</span></td>
                     <td class="py-3"><span class="badge rounded-pill {{ $statusBadge }}">{{ $ticket->Status }}</span></td>

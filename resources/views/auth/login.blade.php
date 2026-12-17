@@ -1,7 +1,7 @@
 <x-guest-layout>
     <div class="mb-4">
         <h2 class="font-display h4 fw-bold mb-1">Welcome back</h2>
-        <p class="small text-secondary mb-0">Sign in to access your BugTrack workspace.</p>
+        <p class="small text-secondary mb-0">Sign in to access your VeriFix workspace.</p>
     </div>
 
     @if (session('status'))
@@ -56,7 +56,7 @@
 
     @if (Route::has('register'))
         <p class="text-center small text-secondary mt-4 mb-0">
-            New to BugTrack?
+            New to VeriFix?
             <a href="{{ route('register') }}" class="fw-semibold text-indigo text-decoration-none">Create an account</a>
         </p>
     @endif

@@ -15,12 +15,8 @@
     <!-- Brand Header -->
     <div class="px-4 py-3 border-bottom d-flex align-items-center justify-content-between" style="height: 64px;">
         <a href="{{ route('dashboard') }}" class="d-flex align-items-center gap-2 text-decoration-none">
-            <span class="d-inline-flex align-items-center justify-content-center rounded-3 text-white shadow-sm" style="width: 34px; height: 34px; background: var(--bt-primary);">
-                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-            </span>
-            <span class="font-display fs-5 fw-bold text-dark">BugTrack</span>
+            <x-brand-logo size="34" />
+            <span class="font-display fs-5 fw-bold text-dark">VeriFix</span>
         </a>
 
         <button type="button" @click="sidebarOpen = false" class="btn btn-sm btn-light border-0 d-lg-none">

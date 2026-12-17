@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class TicketSystemTest extends TestCase
@@ -306,6 +308,285 @@ class TicketSystemTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('VPN Connection Drop');
         $response->assertDontSee('Keyboard Key Broken');
+    }
+
+    // ==========================================
+    // 7. TICKET ATTACHMENT TESTS
+    // ==========================================
+
+    public function test_reporter_can_upload_attachment_when_creating_ticket(): void
+    {
+        Storage::fake('public');
+        $reporter = User::factory()->create(['role' => 'reporter']);
+        $file = UploadedFile::fake()->image('bug-screenshot.png');
+
+        $response = $this->actingAs($reporter)->post('/tickets', [
+            'Title' => 'Broken Layout on Mobile',
+            'Description' => 'Buttons overlap on 375px screen.',
+            'Category' => 'UI/UX',
+            'Priority' => 'High',
+            'attachment' => $file,
+        ]);
+
+        $response->assertRedirect('/tickets');
+
+        $ticket = Ticket::where('Title', 'Broken Layout on Mobile')->firstOrFail();
+        $this->assertNotNull($ticket->attachment_path);
+        $this->assertSame('bug-screenshot.png', $ticket->attachment_name);
+        Storage::disk('public')->assertExists($ticket->attachment_path);
+
+        $this->actingAs($reporter)
+            ->get("/tickets/{$ticket->id}")
+            ->assertStatus(200)
+            ->assertSee('bug-screenshot.png');
+    }
+
+    public function test_ticket_rejects_disallowed_attachment_file_type(): void
+    {
+        Storage::fake('public');
+        $reporter = User::factory()->create(['role' => 'reporter']);
+        $invalidFile = UploadedFile::fake()->create('exploit.php', 10, 'application/x-php');
+
+        $response = $this->actingAs($reporter)->post('/tickets', [
+            'Title' => 'Invalid File Test',
+            'Description' => 'Testing file validation.',
+            'Category' => 'Security',
+            'Priority' => 'Low',
+            'attachment' => $invalidFile,
+        ]);
+
+        $response->assertSessionHasErrors('attachment');
+    }
+
+    public function test_ticket_attachment_can_be_removed_and_cleaned_up_on_delete(): void
+    {
+        Storage::fake('public');
+        $reporter = User::factory()->create(['role' => 'reporter']);
+        $file = UploadedFile::fake()->image('initial.png');
+
+        $this->actingAs($reporter)->post('/tickets', [
+            'Title' => 'Cleanup Attachment Test',
+            'Description' => 'Initial screenshot.',
+            'Category' => 'Software',
+            'Priority' => 'Medium',
+            'attachment' => $file,
+        ]);
+
+        $ticket = Ticket::where('Title', 'Cleanup Attachment Test')->firstOrFail();
+        $firstPath = $ticket->attachment_path;
+        Storage::disk('public')->assertExists($firstPath);
+
+        // Remove attachment on update
+        $this->actingAs($reporter)->put("/tickets/{$ticket->id}", [
+            'Title' => 'Cleanup Attachment Test',
+            'Description' => 'Removed screenshot.',
+            'Category' => 'Software',
+            'Priority' => 'Medium',
+            'Status' => 'Open',
+            'remove_attachment' => '1',
+        ])->assertRedirect('/tickets');
+
+        $ticket->refresh();
+        $this->assertNull($ticket->attachment_path);
+        $this->assertNull($ticket->attachment_name);
+        Storage::disk('public')->assertMissing($firstPath);
+
+        // Upload new attachment then delete ticket
+        $newFile = UploadedFile::fake()->image('second.png');
+        $this->actingAs($reporter)->put("/tickets/{$ticket->id}", [
+            'Title' => 'Cleanup Attachment Test',
+            'Description' => 'Re-attached screenshot.',
+            'Category' => 'Software',
+            'Priority' => 'Medium',
+            'Status' => 'Open',
+            'attachment' => $newFile,
+        ])->assertRedirect('/tickets');
+
+        $ticket->refresh();
+        $secondPath = $ticket->attachment_path;
+        Storage::disk('public')->assertExists($secondPath);
+
+        $this->actingAs($reporter)->delete("/tickets/{$ticket->id}")->assertRedirect('/tickets');
+        Storage::disk('public')->assertMissing($secondPath);
+    }
+
+    // ==========================================
+    // 8. STRUCTURED QA FIELDS TESTS
+    // ==========================================
+
+    public function test_reporter_can_create_and_view_ticket_with_structured_qa_fields(): void
+    {
+        $reporter = User::factory()->create(['role' => 'reporter']);
+
+        $response = $this->actingAs($reporter)->post('/tickets', [
+            'Title' => 'Checkout Total Mismatch',
+            'Description' => 'Discount coupon is applied twice.',
+            'environment' => 'Chrome 130 · macOS 15 · Staging',
+            'steps_to_reproduce' => "1. Add item to cart\n2. Apply SAVE20\n3. Refresh page",
+            'expected_result' => 'Total should be $80.',
+            'actual_result' => 'Total shows $60.',
+            'Category' => 'Software',
+            'Priority' => 'High',
+        ]);
+
+        $response->assertRedirect('/tickets');
+
+        $ticket = Ticket::where('Title', 'Checkout Total Mismatch')->firstOrFail();
+        $this->assertSame('Chrome 130 · macOS 15 · Staging', $ticket->environment);
+        $this->assertSame('Total should be $80.', $ticket->expected_result);
+        $this->assertSame('Total shows $60.', $ticket->actual_result);
+
+        $this->actingAs($reporter)
+            ->get("/tickets/{$ticket->id}")
+            ->assertStatus(200)
+            ->assertSee('Chrome 130')
+            ->assertSee('Total should be $80.')
+            ->assertSee('Total shows $60.');
+    }
+
+    public function test_admin_can_update_qa_fields_while_developer_only_updates_status(): void
+    {
+        $reporter = User::factory()->create(['role' => 'reporter']);
+        $developer = User::factory()->create(['role' => 'developer']);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $ticket = Ticket::create([
+            'user_id' => $reporter->id,
+            'assigned_to' => $developer->id,
+            'Title' => 'QA Fields Auth Test',
+            'Description' => 'Testing field permissions.',
+            'environment' => 'Firefox 132',
+            'steps_to_reproduce' => 'Step 1',
+            'expected_result' => 'Expected A',
+            'actual_result' => 'Actual A',
+            'Category' => 'UI/UX',
+            'Priority' => 'Medium',
+            'Status' => 'Open',
+        ]);
+
+        // Developer can update Status, but QA fields remain unchanged
+        $this->actingAs($developer)->put("/tickets/{$ticket->id}", [
+            'Status' => 'In Progress',
+            'environment' => 'Hacked Env',
+            'expected_result' => 'Hacked Expected',
+        ])->assertRedirect('/tickets');
+
+        $ticket->refresh();
+        $this->assertSame('In Progress', $ticket->Status);
+        $this->assertSame('Firefox 132', $ticket->environment);
+        $this->assertSame('Expected A', $ticket->expected_result);
+
+        // Admin can update QA fields
+        $this->actingAs($admin)->put("/tickets/{$ticket->id}", [
+            'Title' => 'QA Fields Auth Test',
+            'Description' => 'Updated description.',
+            'environment' => 'Safari 18 · iOS',
+            'steps_to_reproduce' => 'Updated steps',
+            'expected_result' => 'Expected B',
+            'actual_result' => 'Actual B',
+            'Category' => 'UI/UX',
+            'Priority' => 'High',
+            'Status' => 'In Progress',
+        ])->assertRedirect('/tickets');
+
+        $ticket->refresh();
+        $this->assertSame('Safari 18 · iOS', $ticket->environment);
+        $this->assertSame('Expected B', $ticket->expected_result);
+        $this->assertSame('Actual B', $ticket->actual_result);
+    }
+
+    // ==========================================
+    // 9. REOPEN WORKFLOW TESTS
+    // ==========================================
+
+    public function test_owning_reporter_and_admin_can_reopen_resolved_ticket_and_log_timeline_event(): void
+    {
+        $reporter = User::factory()->create(['role' => 'reporter']);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $ticket = Ticket::create([
+            'user_id' => $reporter->id,
+            'Title' => 'Fix Fails Retest',
+            'Description' => 'Still broken on staging.',
+            'Category' => 'Software',
+            'Priority' => 'High',
+            'Status' => 'Resolved',
+        ]);
+
+        // Owning reporter reopens with reason
+        $this->actingAs($reporter)->post("/tickets/{$ticket->id}/reopen", [
+            'reason' => 'Button still freezes on Safari.',
+        ])->assertRedirect("/tickets/{$ticket->id}");
+
+        $ticket->refresh();
+        $this->assertSame('In Progress', $ticket->Status);
+        $this->assertDatabaseHas('ticket_comments', [
+            'ticket_id' => $ticket->id,
+            'user_id' => $reporter->id,
+            'comment' => 'Reopened ticket from "Resolved" to "In Progress" (QA retest failed). Reason: Button still freezes on Safari.',
+        ]);
+
+        // Mark resolved again, then Admin reopens via JSON/AJAX
+        $ticket->update(['Status' => 'Resolved']);
+
+        $response = $this->actingAs($admin)
+            ->postJson("/tickets/{$ticket->id}/reopen");
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'In Progress',
+                'message' => 'Ticket Reopened Successfully!',
+            ]);
+
+        $ticket->refresh();
+        $this->assertSame('In Progress', $ticket->Status);
+    }
+
+    public function test_developer_and_other_reporter_cannot_reopen_ticket(): void
+    {
+        $owner = User::factory()->create(['role' => 'reporter']);
+        $otherReporter = User::factory()->create(['role' => 'reporter']);
+        $developer = User::factory()->create(['role' => 'developer']);
+
+        $ticket = Ticket::create([
+            'user_id' => $owner->id,
+            'assigned_to' => $developer->id,
+            'Title' => 'Restricted Reopen Test',
+            'Description' => 'Only owner or admin can reopen.',
+            'Category' => 'Software',
+            'Priority' => 'Medium',
+            'Status' => 'Resolved',
+        ]);
+
+        $this->actingAs($developer)
+            ->post("/tickets/{$ticket->id}/reopen")
+            ->assertStatus(403);
+
+        $this->actingAs($otherReporter)
+            ->post("/tickets/{$ticket->id}/reopen")
+            ->assertStatus(403);
+
+        $this->assertSame('Resolved', $ticket->fresh()->Status);
+    }
+
+    public function test_cannot_reopen_ticket_that_is_not_resolved(): void
+    {
+        $reporter = User::factory()->create(['role' => 'reporter']);
+
+        $ticket = Ticket::create([
+            'user_id' => $reporter->id,
+            'Title' => 'Already Open Ticket',
+            'Description' => 'Not resolved yet.',
+            'Category' => 'Software',
+            'Priority' => 'Low',
+            'Status' => 'Open',
+        ]);
+
+        $this->actingAs($reporter)
+            ->postJson("/tickets/{$ticket->id}/reopen")
+            ->assertStatus(422);
+
+        $this->assertSame('Open', $ticket->fresh()->Status);
     }
 }
 
